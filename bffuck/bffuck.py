@@ -52,8 +52,16 @@ def getstr(x):
 class BFFuck(object):
     """Main implementation of BFFuck, a compiler making brainfucking easier"""
 
-    def __init__(self, playfield=15):
-        """Init object, playfield is the number of bytes used for temporary memory, the lesser the playfield is, the faster the final program is, but setting playfield to a number that is too small causes problems, especially if you want to use integer output."""
+    def __init__(self, playfield=15, force_trivial_literals=False):
+        """
+        Init object, playfield is the number of bytes used for temporary memory,
+        the smaller the playfield is, the faster the final program is,
+        but setting playfield to a number that is too small causes problems,
+        especially if you want to use integer output.
+
+        If the force_trivial_literals flag is True, integer literals will always be a bunch of +'s instead of multipliers.
+        This makes the code faster and sometimes even shorter.
+        """
         self.valdict = {}  # Variable address
         self.bf = ""  # Brainfuck program
         self.ptr = 0  # Current pointer
@@ -64,6 +72,8 @@ class BFFuck(object):
         self.whilevarstack = []
         self.haveelse = []
         self.playfield = playfield
+        self.force_trivial_literals = True
+        self.struct_table = {}
         pass
 
     def movptr(self, pos):
@@ -77,6 +87,18 @@ class BFFuck(object):
             self.ptr = pos
             return p
         return ""
+
+    def get_struct_members(self, struct_name):
+        if struct_name not in self.struct_table:
+            raise Exception(f"Struct '{struct_name}' does not exist")
+        result = []
+        for i, j in self.struct_table[struct_name]:
+            if j:
+                for k in self.get_struct_members(j):
+                    result.append("." + i + k)
+            else:
+                result.append("." + i)
+        return result
 
     def program(self, code):
         """Compile one line of strict BFFuck program"""
@@ -146,17 +168,20 @@ class BFFuck(object):
                     + "-]"
                 )
             elif stmt.isdigit():
-                self.bf += (
-                    "[-]"
-                    + self.movptr(0)
-                    + getstr(int(stmt))
-                    + "["
-                    + self.movptr(self.valdict[val])
-                    + "+"
-                    + self.movptr(0)
-                    + "-"
-                    + "]"
-                )
+                if not self.force_trivial_literals:
+                    self.bf += (
+                        "[-]"
+                        + self.movptr(0)
+                        + getstr(int(stmt))
+                        + "["
+                        + self.movptr(self.valdict[val])
+                        + "+"
+                        + self.movptr(0)
+                        + "-"
+                        + "]"
+                    )
+                else:
+                    self.bf += "[-]" + "+" * int(stmt)
             else:
                 if stmt in self.valdict:
                     self.bf += (
@@ -377,8 +402,20 @@ class BFFuck(object):
                     a, b = w[0], w[1]
                     if a in self.valdict:
                         if b.isdigit():
-                            self.bf += self.movptr(self.valdict[a])
-                            self.bf += "+" * int(b)
+                            if self.force_trivial_literals:
+                                self.bf += self.movptr(self.valdict[a])
+                                self.bf += "+" * int(b)
+                            else:
+                                self.bf += (
+                                    self.movptr(0)
+                                    + getstr(int(b))
+                                    + "["
+                                    + self.movptr(self.valdict[a])
+                                    + "+"
+                                    + self.movptr(0)
+                                    + "-"
+                                    + "]"
+                                )
                         else:
                             if b in self.valdict:
                                 self.bf += (
@@ -559,7 +596,11 @@ class BFFuck(object):
                             else:
                                 raise Exception("Variable not found")
                         self.bf += (
-                            self.movptr(0)
+                            self.movptr(2)
+                            + "["
+                            + "-"
+                            + "]"
+                            + self.movptr(0)
                             + "["
                             + "-"
                             + "]"
@@ -658,6 +699,431 @@ class BFFuck(object):
                             self.bf += self.movptr(b) + "[-]"
                     else:
                         raise Exception("Variable not found")
+            elif code.startswith("le("):
+                expr = code[3:-1]
+                w = expr.split(",")
+                if len(w) != 2:
+                    raise Exception("le() needs 2 arguments")
+                else:
+                    a, b = w[0], w[1]
+                    tmppos = self.ptr
+                    if a in self.valdict:
+                        post = False
+                        if b.isdigit():
+                            self.bf += self.movptr(self.playfield - 1) + "+" * int(b)
+                            b = self.playfield - 1
+                            post = True
+                        else:
+                            if b in self.valdict:
+                                b = self.valdict[b]
+                            else:
+                                raise Exception("Variable not found")
+                        self.bf += (
+                            self.movptr(2)
+                            + "["
+                            + "-"
+                            + "]"
+                            + self.movptr(0)
+                            + "["
+                            + "-"
+                            + "]"
+                            + self.movptr(1)
+                            + "["
+                            + "-"
+                            + "]"
+                            + ">"
+                            + "["
+                            + "-"
+                            + "]"
+                            + "+"
+                            + ">"
+                            + "["
+                            + "-"
+                            + "]"
+                            + "<"
+                            + "<"
+                            + self.movptr(b)
+                            + "["
+                            + self.movptr(0)
+                            + "+"
+                            + self.movptr(1)
+                            + "+"
+                            + self.movptr(b)
+                            + "-"
+                            + "]"
+                            + self.movptr(1)
+                            + "["
+                            + self.movptr(b)
+                            + "+"
+                            + self.movptr(1)
+                            + "-"
+                            + "]"
+                            + self.movptr(self.valdict[a])
+                            + "["
+                            + self.movptr(1)
+                            + "+"
+                            + self.movptr(self.valdict[a])
+                            + "-"
+                            + "]"
+                            + self.movptr(1)
+                            + "["
+                            + ">"
+                            + "-"
+                            + "]"
+                            + ">"
+                            + "["
+                            + "<"
+                            + self.movptr(self.valdict[a])
+                            + "-"
+                            + self.movptr(0)
+                            + "["
+                            + "-"
+                            + "]"
+                            + self.movptr(1)
+                            + ">"
+                            + "-"
+                            + ">"
+                            + "]"
+                            + "<"
+                            + "+"
+                            + "<"
+                            + self.movptr(0)
+                            + "["
+                            + self.movptr(1)
+                            + "-"
+                            + "["
+                            + ">"
+                            + "-"
+                            + "]"
+                            + ">"
+                            + "["
+                            + "<"
+                            + self.movptr(self.valdict[a])
+                            + "+"
+                            + self.movptr(0)
+                            + "["
+                            + "-"
+                            + "]"
+                            + "+"
+                            + self.movptr(1)
+                            + ">"
+                            + "-"
+                            + ">"
+                            + "]"
+                            + "<"
+                            + "+"
+                            + "<"
+                            + self.movptr(0)
+                            + "-"
+                            + "]"
+                        )  # https://esolangs.org/wiki/Brainfuck_algorithms#x%C2%B4_=_x_%3C=_y
+                        if post:
+                            self.bf += self.movptr(b) + "[-]"
+                    else:
+                        raise Exception("Variable not found")
+            elif code.startswith("gt("):
+                expr = code[3:-1]
+                w = expr.split(",")
+                if len(w) != 2:
+                    raise Exception("gt() needs 2 arguments")
+                else:
+                    a, b = w[0], w[1]
+                    tmppos = self.ptr
+                    if a in self.valdict:
+                        post = False
+                        tb = None
+                        if b.isdigit():
+                            self.bf += self.movptr(self.playfield - 1) + "+" * int(b)
+                            b = self.playfield - 1
+                            post = True
+                        else:
+                            if b in self.valdict:
+                                self.bf += (
+                                    self.movptr(self.valdict[b])
+                                    + "["
+                                    + self.movptr(self.playfield - 1)
+                                    + "+"
+                                    + self.movptr(self.playfield - 2)
+                                    + "+"
+                                    + self.movptr(self.valdict[b])
+                                    + "-]"
+                                )
+                                tb = self.valdict[b]
+                                b = self.playfield - 1
+                            else:
+                                raise Exception("Variable not found")
+                        self.bf += (
+                            self.movptr(2)
+                            + "["
+                            + "-"
+                            + "]"
+                            + self.movptr(0)
+                            + "["
+                            + "-"
+                            + "]"
+                            + self.movptr(1)
+                            + "["
+                            + "-"
+                            + "]"
+                            + ">"
+                            + "["
+                            + "-"
+                            + "]"
+                            + "+"
+                            + ">"
+                            + "["
+                            + "-"
+                            + "]"
+                            + "<"
+                            + "<"
+                            + self.movptr(self.valdict[a])
+                            + "["
+                            + self.movptr(0)
+                            + "+"
+                            + self.movptr(1)
+                            + "+"
+                            + self.movptr(self.valdict[a])
+                            + "-"
+                            + "]"
+                            + self.movptr(0)
+                            + "["
+                            + self.movptr(self.valdict[a])
+                            + "+"
+                            + self.movptr(0)
+                            + "-"
+                            + "]"
+                            + self.movptr(b)
+                            + "["
+                            + self.movptr(0)
+                            + "+"
+                            + self.movptr(b)
+                            + "-"
+                            + "]"
+                            + "+"
+                            + self.movptr(1)
+                            + "["
+                            + ">"
+                            + "-"
+                            + "]"
+                            + ">"
+                            + "["
+                            + "<"
+                            + self.movptr(b)
+                            + "-"
+                            + self.movptr(0)
+                            + "["
+                            + "-"
+                            + "]"
+                            + self.movptr(1)
+                            + ">"
+                            + "-"
+                            + ">"
+                            + "]"
+                            + "<"
+                            + "+"
+                            + "<"
+                            + self.movptr(0)
+                            + "["
+                            + self.movptr(1)
+                            + "-"
+                            + "["
+                            + ">"
+                            + "-"
+                            + "]"
+                            + ">"
+                            + "["
+                            + "<"
+                            + self.movptr(b)
+                            + "-"
+                            + self.movptr(0)
+                            + "["
+                            + "-"
+                            + "]"
+                            + "+"
+                            + self.movptr(1)
+                            + ">"
+                            + "-"
+                            + ">"
+                            + "]"
+                            + "<"
+                            + "+"
+                            + "<"
+                            + self.movptr(0)
+                            + "-"
+                            + "]"
+                        )  # https://esolangs.org/wiki/Brainfuck_algorithms#x%C2%B4_=_x_%3C_y
+                        self.bf += (
+                            self.movptr(self.valdict[a])
+                            + "[-]"
+                            + self.movptr(b)
+                            + "["
+                            + self.movptr(self.valdict[a])
+                            + "+"
+                            + self.movptr(b)
+                            + "-]"
+                        )
+                        if not post:
+                            self.bf += (
+                                self.movptr(self.playfield - 2)
+                                + "["
+                                + self.movptr(tb)
+                                + "+"
+                                + self.movptr(self.playfield - 2)
+                                + "-]"
+                            )
+                    else:
+                        raise Exception("Variable not found")
+            elif code.startswith("ge("):
+                expr = code[3:-1]
+                w = expr.split(",")
+                if len(w) != 2:
+                    raise Exception("gt() needs 2 arguments")
+                else:
+                    a, b = w[0], w[1]
+                    tmppos = self.ptr
+                    if a in self.valdict:
+                        post = False
+                        tb = None
+                        if b.isdigit():
+                            self.bf += self.movptr(self.playfield - 1) + "+" * int(b)
+                            b = self.playfield - 1
+                            post = True
+                        else:
+                            if b in self.valdict:
+                                self.bf += (
+                                    self.movptr(self.valdict[b])
+                                    + "["
+                                    + self.movptr(self.playfield - 1)
+                                    + "+"
+                                    + self.movptr(self.playfield - 2)
+                                    + "+"
+                                    + self.movptr(self.valdict[b])
+                                    + "-]"
+                                )
+                                tb = self.valdict[b]
+                                b = self.playfield - 1
+                            else:
+                                raise Exception("Variable not found")
+                        self.bf += (
+                            self.movptr(2)
+                            + "["
+                            + "-"
+                            + "]"
+                            + self.movptr(0)
+                            + "["
+                            + "-"
+                            + "]"
+                            + self.movptr(1)
+                            + "["
+                            + "-"
+                            + "]"
+                            + ">"
+                            + "["
+                            + "-"
+                            + "]"
+                            + "+"
+                            + ">"
+                            + "["
+                            + "-"
+                            + "]"
+                            + "<"
+                            + "<"
+                            + self.movptr(self.valdict[a])
+                            + "["
+                            + self.movptr(0)
+                            + "+"
+                            + self.movptr(1)
+                            + "+"
+                            + self.movptr(self.valdict[a])
+                            + "-"
+                            + "]"
+                            + self.movptr(1)
+                            + "["
+                            + self.movptr(self.valdict[a])
+                            + "+"
+                            + self.movptr(1)
+                            + "-"
+                            + "]"
+                            + self.movptr(b)
+                            + "["
+                            + self.movptr(1)
+                            + "+"
+                            + self.movptr(b)
+                            + "-"
+                            + "]"
+                            + self.movptr(1)
+                            + "["
+                            + ">"
+                            + "-"
+                            + "]"
+                            + ">"
+                            + "["
+                            + "<"
+                            + self.movptr(b)
+                            + "-"
+                            + self.movptr(0)
+                            + "["
+                            + "-"
+                            + "]"
+                            + self.movptr(1)
+                            + ">"
+                            + "-"
+                            + ">"
+                            + "]"
+                            + "<"
+                            + "+"
+                            + "<"
+                            + self.movptr(0)
+                            + "["
+                            + self.movptr(1)
+                            + "-"
+                            + "["
+                            + ">"
+                            + "-"
+                            + "]"
+                            + ">"
+                            + "["
+                            + "<"
+                            + self.movptr(b)
+                            + "+"
+                            + self.movptr(0)
+                            + "["
+                            + "-"
+                            + "]"
+                            + "+"
+                            + self.movptr(1)
+                            + ">"
+                            + "-"
+                            + ">"
+                            + "]"
+                            + "<"
+                            + "+"
+                            + "<"
+                            + self.movptr(0)
+                            + "-"
+                            + "]"
+                        )  # https://esolangs.org/wiki/Brainfuck_algorithms#x%C2%B4_=_x_%3C=_y
+                        self.bf += (
+                            self.movptr(self.valdict[a])
+                            + "[-]"
+                            + self.movptr(b)
+                            + "["
+                            + self.movptr(self.valdict[a])
+                            + "+"
+                            + self.movptr(b)
+                            + "-]"
+                        )
+                        if not post:
+                            self.bf += (
+                                self.movptr(self.playfield - 2)
+                                + "["
+                                + self.movptr(tb)
+                                + "+"
+                                + self.movptr(self.playfield - 2)
+                                + "-]"
+                            )
+                    else:
+                        raise Exception("Variable not found")
             elif code.startswith("eq("):
                 expr = code[3:-1]
                 w = expr.split(",")
@@ -720,6 +1186,71 @@ class BFFuck(object):
                             + "]"
                             + "]"
                         )  # https://esolangs.org/wiki/Brainfuck_algorithms#x%C2%B4_=_x_==_y
+                        if post:
+                            self.bf += self.movptr(b) + "[-]"
+                    else:
+                        raise Exception("Variable not found")
+            elif code.startswith("ne("):
+                expr = code[3:-1]
+                w = expr.split(",")
+                if len(w) != 2:
+                    raise Exception("ne() needs 2 arguments")
+                else:
+                    a, b = w[0], w[1]
+                    tmppos = self.ptr
+                    if a in self.valdict:
+                        post = False
+                        if b.isdigit():
+                            self.bf += self.movptr(self.playfield - 3) + "+" * int(b)
+                            b = self.playfield - 3
+                            post = True
+                        else:
+                            if b in self.valdict:
+                                b = self.valdict[b]
+                            else:
+                                raise Exception("Variable not found")
+                        self.bf += (
+                            self.movptr(self.playfield - 1)
+                            + "["
+                            + "-"
+                            + "]"
+                            + self.movptr(self.playfield - 2)
+                            + "["
+                            + "-"
+                            + "]"
+                            + self.movptr(self.valdict[a])
+                            + "["
+                            + self.movptr(self.playfield - 2)
+                            + "+"
+                            + self.movptr(self.valdict[a])
+                            + "-"
+                            + "]"
+                            + self.movptr(b)
+                            + "["
+                            + self.movptr(self.playfield - 2)
+                            + "-"
+                            + self.movptr(self.playfield - 1)
+                            + "+"
+                            + self.movptr(b)
+                            + "-"
+                            + "]"
+                            + self.movptr(self.playfield - 1)
+                            + "["
+                            + self.movptr(b)
+                            + "+"
+                            + self.movptr(self.playfield - 1)
+                            + "-"
+                            + "]"
+                            + self.movptr(self.playfield - 2)
+                            + "["
+                            + self.movptr(self.valdict[a])
+                            + "+"
+                            + self.movptr(self.playfield - 2)
+                            + "["
+                            + "-"
+                            + "]"
+                            + "]"
+                        )  # https://esolangs.org/wiki/Brainfuck_algorithms#x%C2%B4_=_x_!=_y
                         if post:
                             self.bf += self.movptr(b) + "[-]"
                     else:
@@ -815,8 +1346,8 @@ class BFFuck(object):
                         else:
                             if b in self.valdict:
                                 self.bf += (
-                                    + self.movptr(3)
-                                    + '[-]'
+                                    +self.movptr(3)
+                                    + "[-]"
                                     + self.movptr(self.valdict[b])
                                     + "["
                                     + self.movptr(3)
@@ -864,7 +1395,10 @@ class BFFuck(object):
                     if ord(i) > 255:
                         raise Exception("print() only supports ASCII")
                     else:
-                        self.bf += getstr(ord(i)) + "." + "[-]"
+                        if not self.force_trivial_literals:
+                            self.bf += getstr(ord(i)) + "." + "[-]"
+                        else:
+                            self.bf += "+"*ord(i) + "." + "[-]"
                 self.bf += self.movptr(tmppos)
             elif code.startswith("ptr("):
                 if not (code.endswith(")")):
@@ -1032,6 +1566,39 @@ class BFFuck(object):
                             + self.movptr(self.playfield - 8)
                             + "-]"
                         )
+            elif code.startswith("struct "):
+                if len(code[7:].split("(")) != 2:
+                    raise Exception("Incorrect syntax for struct definition")
+                struct_name = code[7:].split("(")[0]
+                if not (code.endswith(")")):
+                    raise Exception("Unmatched bracket")
+                struct_attr = code[7:].split("(")[-1][:-1].split(",")
+                if struct_name in self.struct_table:
+                    raise Exception(f"Struct '{struct_name}' has been defined before")
+                struct_attrs = []
+                for i in struct_attr:
+                    if ":" in i:
+                        if i.count(":") != 1:
+                            raise Exception(
+                                f"Struct members must have at most one type"
+                            )
+                        struct_attrs.append(tuple(i.split(":")))
+                    else:
+                        struct_attrs.append((i, ""))
+                self.struct_table[struct_name] = struct_attrs
+            elif code.startswith("declare "):
+                if len(code.split()) != 3:
+                    raise Exception("Incorrect syntax for struct variable definition")
+                _, struct_type, struct_name = code.split()
+                struct_attrs = self.get_struct_members(struct_type)
+                for i in struct_attrs:
+                    if struct_name + i in self.valdict:
+                        raise Exception(
+                            f"Struct variable '{struct_name}' has been defined before"
+                        )
+                    self.bf += self.movptr(self.mem)
+                    self.valdict[struct_name + i] = self.mem
+                    self.mem += 2
 
     def join_semantically(self, strings):
         res = strings[0]
@@ -1210,3 +1777,7 @@ class BFFuck(object):
                 clean = self.join_semantically(i.split()).split("#")[0]
             self.program(clean)
         return self.opt(self.expand(self.opt(self.bf), byte))
+
+
+# bcompile, a shortcut for BFFuck().compile
+bcompile = lambda *_, **__: BFFuck(**__).compile(*_)

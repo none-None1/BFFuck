@@ -13,7 +13,13 @@ bff=BFFuck()
 bf=bff.compile('Your code')
 ```
 
-Note that if a BFFuck object is created and used, its status will change and therefore cannot compile another program.
+Alternatively, you can use the `bcompile` shortcut introduced in BFFuck 3.3.0:
+```python
+from bffuck import bcompile
+bf=bcompile('Your code')
+```
+
+Note that if a BFFuck object is created and used, its state will change and therefore cannot compile another program.
 ### Syntax
 BFFuck currently supports the following syntax:
 
@@ -124,9 +130,25 @@ lt(x,<number>) # Compares x and the variable or number, if x is less than the va
 or
 lt(x,<variable>)
 
+le(x,<number>) # Compares x and the variable or number, if x is less than or equal to the variable or number, set x to 1, otherwise 0
+or
+le(x,<variable>)
+
+gt(x,<number>) # Compares x and the variable or number, if x is greater than the variable or number, set x to 1, otherwise 0
+or
+gt(x,<variable>)
+
+ge(x,<number>) # Compares x and the variable or number, if x is greater than or equal to the variable or number, set x to 1, otherwise 0
+or
+ge(x,<variable>)
+
 eq(x,<number>) # Compares x and the variable or number, if x is equal to the variable or number, set x to 1, otherwise 0
 or
 eq(x,<variable>)
+
+ne(x,<number>) # Compares x and the variable or number, if x is not equal to the variable or number, set x to 1, otherwise 0
+or
+ne(x,<variable>)
 ```
 
 Macros:
@@ -150,7 +172,20 @@ ref(a,b) # Store value of address b to variable a
 set(a,b) # Set value of address b to a (variable or integer literal)
 ```
 
-Libraries
+Structures:
+```text
+struct struct_name(struct_attr1[:struct_attr1_type],struct_attr2[:struct_attr2_type],...) # define a struct type. Struct attributes can be numbers or other structs
+declare struct_name v # define a struct variable of type struct_name named v 
+```
+
+Structures are merely syntactic sugar in BFFuck. For example:
+```text
+struct pr(fi,se)
+pr x
+```
+creates *variables* `x.fi` and `x.se`. `x` doesn't actually exist.
+
+Libraries:
 ```text
 ?libraryname
 ```
@@ -175,6 +210,13 @@ outc(x)
 endwhile
 ```
 Prints random bytes.
+
+#### Flags and shortcuts
+You can pass these flags to configure the compilation:
+* `byte`: Passed to `BFFuck.compile()`, controls the number of bytes for each number (must be 1, 2 or 4).
+* `playfield`: Passed to `BFFuck()`, controls the length of playfield.
+* `force_trivial_literals`: Passed to `BFFuck()`. If this is True, literals will always be represented by a bunch of pluses
+
 ### Platform
 BFFuck is in **pure Python** and therefore it supports any platform.
 
