@@ -1,4 +1,4 @@
-from .bffuck import BFFuck
+from .bffuck import BFFuck,bcompile
 import argparse, sys
 
 

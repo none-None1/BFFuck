@@ -1,0 +1,15 @@
+# This is basically just array.bff, but arrays are structs
+# $newarray(_a,_len) initializes a new array of length _len
+# $ssgeta() and $ssseta() are array struct versions of $ssget() and $ssset()
+?array.bff
+struct array(len,ptr)
+macro $ssgeta(_a,b,r)
+$ssget(_a.ptr,b,r)
+endmacro
+macro $ssseta(_a,b,r)
+$ssset(_a.ptr,b,r)
+endmacro
+macro $newarray(_a,_len)
+_a.len=_len
+$alloc(_len,_a.ptr)
+endmacro

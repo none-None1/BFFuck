@@ -17,6 +17,8 @@ Alternatively, you can use the `bcompile` shortcut introduced in BFFuck 3.3.0:
 ```python
 from bffuck import bcompile
 bf=bcompile('Your code')
+# Keyword arguments will be passed to BFFuck()
+# while positional ones will be passed to .compile()
 ```
 
 Note that if a BFFuck object is created and used, its state will change and therefore cannot compile another program.
@@ -37,6 +39,9 @@ Variable definition:
 or
 <variable>=<number>
 ```
+Variables that start with `__` are private variables. Private variables in one file can't be accessed by another
+(Even if a macro in that file is used). This is implemented through a line decoration technique which renames `__<var>`
+to `_private_<UUID>__<var>`. 
 
 Move instruction:
 ```text
@@ -194,11 +199,15 @@ Includes the library `library name` (with file extension).
 It first searches the library in current directory, and then in the `stdlib` directory in the package.
 
 There are standard libraries for BFFuck, they are:
-* `env.bff` gets size of a "byte" specified by the compiler
-* `alloc.bff` allocates memory
-* `array.bff` manages memory using arrays
-* `rng.bff` a not very decent random number generator
-* `math.bff` implements some math functions
+* `algo.bff` implements some algorithms. Currently, there are `swap` and `printarray`.
+* `alloc.bff` allocates memory.
+* `array.bff` manages memory using arrays.
+  * `arraystruct.bff` manages arrays packed as structs. 
+* `env.bff` gets size of a "byte" specified by the compiler.
+* `math.bff` implements some math functions.
+* `rng.bff` a not very decent random number generator.
+
+`stdlib.bff` is a shortcut to include all standard libraries.
 
 An example of the `rng.bff` library is here:
 ```text
@@ -210,6 +219,29 @@ outc(x)
 endwhile
 ```
 Prints random bytes.
+
+An example of the `algo.bff` library is here:
+```text
+?algo.bff
+?arraystruct.bff
+a=11
+b=25
+$swap(a,b)
+out(a)
+outc(10)
+out(b)
+outc(10)
+declare array arr
+$newarray(arr,3)
+$ssseta(arr,1,3)
+$printarray(arr,44)
+```
+Which prints:
+```text
+25
+11
+0,3,0
+```
 
 #### Flags and shortcuts
 You can pass these flags to configure the compilation:

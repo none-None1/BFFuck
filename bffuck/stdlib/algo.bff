@@ -1,0 +1,27 @@
+# Some algorithms
+# $swap(a,b) swaps two numbers
+# $printarray(_arr,_sep) prints the content of the array struct _arr using the separator character _sep
+?arraystruct.bff
+macro $swap(a,b)
+__tmp=a
+b->a
+__tmp->b
+endmacro
+macro $printarray(_arr,_sep)
+__i=0
+__j=0
+__k=0
+__p=_arr.ptr
+ne(__j,_arr.len)
+while(__j)
+ref(__k,__p)
+out(__k)
+add(__i,1)
+add(__p,1)
+__j=__i
+ne(__j,_arr.len)
+if(__j)
+outc(_sep)
+endif
+endwhile
+endmacro

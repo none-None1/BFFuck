@@ -1,17 +1,11 @@
 # Not very decent pseudo random number generator
 # $seed() sets seed, $rnd() stores a random number in x
-x=1
-seed=42
+__seed=42
 macro $seed(x)
-seed=x
+__seed=x
 endmacro
 macro $rnd(x)
-mul(seed,5)
-add(seed,1)
-x=seed
+mul(__seed,5)
+add(__seed,1)
+x=__seed
 endmacro
-x=0
-while(1)
-$rnd(x)
-outc(x)
-endwhile

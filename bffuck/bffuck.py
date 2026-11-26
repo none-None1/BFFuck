@@ -1,4 +1,5 @@
 import re, os
+from uuid import uuid4
 
 multipliers = ["[>++++++++++<-]>", "[<++++++++++>-]<"]
 expanders = {
@@ -49,6 +50,31 @@ def getstr(x):
     return power
 
 
+def is_ident(x):
+    return x.isalpha() or x.isdigit() or x == "_"
+
+
+class ExtendedDict(dict):
+    def __init__(self, bff):
+        super().__init__()
+        self.bff = bff
+
+    def __getitem__(self, item):
+        try:
+            return super().__getitem__(item)
+        except BaseException as e:
+            if not item.startswith("__"):
+                raise e
+            return super().__getitem__(self.bff.decorate_var(item))
+
+    def __contains__(self, item):
+        if super().__contains__(item):
+            return True
+        if not item.startswith("__"):
+            return False
+        return super().__contains__(self.bff.decorate_var(item))
+
+
 class BFFuck(object):
     """Main implementation of BFFuck, a compiler making brainfucking easier"""
 
@@ -62,7 +88,10 @@ class BFFuck(object):
         If the force_trivial_literals flag is True, integer literals will always be a bunch of +'s instead of multipliers.
         This makes the code faster and sometimes even shorter.
         """
-        self.valdict = {}  # Variable address
+        self.valdict = ExtendedDict(self)  # Variable address
+        self.library_dict = {}  # Library dictionary
+        self.uuid_dict = {}  # Library UUID dictionary
+        self.current_file_decorator = ""  # Current file decorator
         self.bf = ""  # Brainfuck program
         self.ptr = 0  # Current pointer
         self.mem = playfield  # Leftmost unused memory
@@ -72,9 +101,12 @@ class BFFuck(object):
         self.whilevarstack = []
         self.haveelse = []
         self.playfield = playfield
-        self.force_trivial_literals = True
+        self.force_trivial_literals = force_trivial_literals
         self.struct_table = {}
         pass
+
+    def decorate_var(self, var):
+        return "_private_" + self.current_file_decorator + var
 
     def movptr(self, pos):
         """Creates brainfuck that moves the pointer to a specific position"""
@@ -102,6 +134,7 @@ class BFFuck(object):
 
     def program(self, code):
         """Compile one line of strict BFFuck program"""
+        code, self.current_file_decorator = self.undecorate(code)
         if "<-" in code:
             v = code.split("<-")
             if len(v) > 2:
@@ -145,6 +178,8 @@ class BFFuck(object):
             if len(v) > 2:
                 raise Exception("BFFuck currently does not support multiple ='s")
             val, stmt = v[0], v[1]
+            if val.startswith("__"):
+                val = self.decorate_var(val)
             if val in self.valdict:
                 self.bf += self.movptr(self.valdict[val])
             else:
@@ -290,7 +325,7 @@ class BFFuck(object):
                         else:
                             self.temp = self.bf
                             self.ifstack.append(-2)  # Skip program
-            if code == "endif":
+            elif code == "endif":
                 if not self.ifstack:
                     raise Exception("End if without if")
                 prev = self.ifstack.pop()
@@ -305,7 +340,7 @@ class BFFuck(object):
                     else:
                         self.bf += self.movptr(x) + "-]"
                     self.haveelse.pop()
-            if code == "endwhile":
+            elif code == "endwhile":
                 if not self.stack:
                     raise Exception("End while without while")
                 prev = self.stack.pop()
@@ -314,7 +349,7 @@ class BFFuck(object):
                 else:
                     self.bf += self.movptr(prev)
                     self.bf += "]"
-            if code == "else":
+            elif code == "else":
                 self.haveelse[-1] = True
                 if not self.ifstack:
                     raise Exception("Else without if")
@@ -339,7 +374,7 @@ class BFFuck(object):
                     )
                     self.ifstack.append(z)
                     self.ifvarstack.append(x)
-            if code.startswith("outc("):
+            elif code.startswith("outc("):
                 if not (code.endswith(")")):
                     raise Exception("Unmatched bracket")
                 else:
@@ -1398,7 +1433,7 @@ class BFFuck(object):
                         if not self.force_trivial_literals:
                             self.bf += getstr(ord(i)) + "." + "[-]"
                         else:
-                            self.bf += "+"*ord(i) + "." + "[-]"
+                            self.bf += "+" * ord(i) + "." + "[-]"
                 self.bf += self.movptr(tmppos)
             elif code.startswith("ptr("):
                 if not (code.endswith(")")):
@@ -1416,7 +1451,7 @@ class BFFuck(object):
                 if a not in self.valdict:
                     raise Exception("Variable not found")
                 if b.isdigit():
-                    b = int(b)
+                    b = int(b) * 2 + self.playfield
                     self.bf += (
                         self.movptr(0)
                         + "[-]"
@@ -1471,7 +1506,7 @@ class BFFuck(object):
                             + self.movptr(self.playfield - 1)
                             + "-[+>>-]>>[-]+<<--[++<<--]++>>>>"
                             + self.movptr(self.playfield - 2)
-                            + "--]"
+                            + "-]"  #
                             + self.movptr(self.playfield - 1)
                             + "-[+>>-]+<[>--[++<<--]++<+>>>>>-[+>>-]+<-]>--[++<<--]++>>>>"
                             + self.movptr(self.playfield - 8)
@@ -1520,7 +1555,7 @@ class BFFuck(object):
                 else:
                     self.bf += self.movptr(self.playfield - 10) + "[-]" + getstr(int(a))
                 if b.isdigit():
-                    b = int(b)
+                    b = b = int(b) * 2 + self.playfield
                     self.bf += (
                         self.movptr(b)
                         + "[-]"
@@ -1556,7 +1591,7 @@ class BFFuck(object):
                             + self.movptr(self.playfield - 1)
                             + "-[+>>-]>>[-]+<<--[++<<--]++>>>>"
                             + self.movptr(self.playfield - 2)
-                            + "--]"
+                            + "-]"
                             + self.movptr(self.playfield - 1)
                             + "-[+>>-]+<[-]>--[++<<--]++<<<<<[>>>>>>>>>-[+>>-]+<+>--[++<<--]++<<<<<-]>>>>>>>>>"
                             + self.movptr(self.playfield - 8)
@@ -1590,6 +1625,8 @@ class BFFuck(object):
                 if len(code.split()) != 3:
                     raise Exception("Incorrect syntax for struct variable definition")
                 _, struct_type, struct_name = code.split()
+                if struct_name.startswith("__"):
+                    struct_name = self.decorate_var(struct_name)
                 struct_attrs = self.get_struct_members(struct_type)
                 for i in struct_attrs:
                     if struct_name + i in self.valdict:
@@ -1599,13 +1636,17 @@ class BFFuck(object):
                     self.bf += self.movptr(self.mem)
                     self.valdict[struct_name + i] = self.mem
                     self.mem += 2
+            else:
+                if code:
+                    print(code)
+                    raise Exception("Unrecognized syntax")
 
     def join_semantically(self, strings):
         res = strings[0]
         for i, j in enumerate(strings):
             if i == len(strings) - 1:
                 break
-            if j[-1].isalpha() and strings[i + 1][0].isalpha():
+            if is_ident(j[-1]) and is_ident(strings[i + 1][0]):
                 res += " " + strings[i + 1]
             else:
                 res += strings[i + 1]
@@ -1668,14 +1709,14 @@ class BFFuck(object):
         no_macro = []
         macro_name = ""
         for i in prog.split("\n"):
-            i = i.strip()
+            i, o = self.undecorate(i.strip())
             if i == "endmacro":
                 macros[macro_name] = macro
                 macro_name = ""
                 macro = []
                 continue
             if macro_name:
-                macro.append(i)
+                macro.append(i + (";" + o + ";" if o else ""))
                 continue
             y = i
             while "  " in y:
@@ -1686,8 +1727,19 @@ class BFFuck(object):
                     raise SyntaxError("Macros must start with '$'")
                 macro_name = k
             else:
-                no_macro.append(i)
+                no_macro.append(i + (";" + o + ";" if o else ""))
         return (macros, "\n".join(no_macro))
+
+    def decorate(self, prog, library_name):
+        if library_name not in self.uuid_dict:
+            self.uuid_dict[library_name] = str(uuid4()).replace("-", "_")
+        return [i + ";" + self.uuid_dict[library_name] + ";" for i in prog]
+
+    def undecorate(self, prog):
+        if prog.count(";") >= 2 and prog[-1] == ";":
+            return ";".join(prog.split(";")[:-2]), prog.split(";")[-2]
+        else:
+            return prog, ""
 
     def preprocess_libraries(self, prog):
         flag = False
@@ -1695,22 +1747,36 @@ class BFFuck(object):
         for i in prog.split("\n"):
             i = i.strip()
             if i and i[0] == "?":
+                if (
+                    i[1:].strip().split(";")[0] in self.library_dict
+                ):  # One library should only be included once
+                    continue
                 try:
-                    with open(i[1:].strip(), "r") as f:
+                    with open(i[1:].strip().split(";")[0], "r") as f:
                         c = f.read().split("\n")
-                    res += c
+                    self.library_dict[i[1:].strip().split(";")[0]] = self.decorate(
+                        c, i[1:].strip().split(";")[0]
+                    )
+                    res += self.library_dict[i[1:].strip().split(";")[0]]
                 except FileNotFoundError:
                     try:
                         with open(
                             os.path.join(
-                                os.path.dirname(__file__), "stdlib", i[1:].strip()
+                                os.path.dirname(__file__),
+                                "stdlib",
+                                i[1:].strip().split(";")[0],
                             ),
                             "r",
                         ) as f:
                             c = f.read().split("\n")
-                        res += c
+                        self.library_dict[i[1:].strip().split(";")[0]] = self.decorate(
+                            c, i[1:].strip().split(";")[0]
+                        )
+                        res += self.library_dict[i[1:].strip().split(";")[0]]
                     except:
-                        raise FileNotFoundError(f"Library {i[1:].strip()} not found")
+                        raise FileNotFoundError(
+                            f"Library {i[1:].strip().split(';')[0]} not found"
+                        )
                 flag = True
             else:
                 res.append(i)
@@ -1731,6 +1797,7 @@ class BFFuck(object):
         for i in no_macro.split("\n"):
             i = i.split("#")[0].strip()
             if i.startswith("$"):
+                i, i_name = self.undecorate(i)
                 if "(" not in i:
                     res += macros[i]
                 else:
@@ -1744,13 +1811,30 @@ class BFFuck(object):
                             if len(args1) != len(args2):
                                 raise SyntaxError("Argument table length wrong")
                             for j in info:
-                                if j.strip().startswith("print("):
+                                if j.strip().startswith(
+                                    "print("
+                                ) or j.strip().startswith("bf "):
                                     res.append(j)
                                 else:
                                     t = j
+                                    temp, tmp2, tmp3 = t.split("\n"), [], []
+                                    for _i in temp:
+                                        xx, yy = self.undecorate(_i)
+                                        tmp2.append(yy)
+                                        tmp3.append(xx)
+                                    t = "\n".join(tmp3)
                                     for _i, _j in zip(args2, args1):
+                                        if _j.startswith("__"):
+                                            self.current_file_decorator = i_name
+                                            _j = self.decorate_var(_j)
                                         t = re.sub("\\b" + re.escape(_i) + "\\b", _j, t)
-                                    res.append(t)
+                                    result = []
+                                    for _i, _j in enumerate(t.split("\n")):
+                                        result.append(
+                                            _j
+                                            + (";" + tmp2[_i] + ";" if tmp2[_i] else "")
+                                        )
+                                    res.append("\n".join(result))
                             break
             else:
                 res.append(i)
@@ -1758,7 +1842,6 @@ class BFFuck(object):
 
     def compile(self, prog, byte=1):
         """Compiles BFFuck programs into brainfuck"""
-        clean = ""
         flag, prog = self.preprocess_libraries(prog)
         while flag:
             flag, prog = self.preprocess_libraries(prog)

@@ -1,9 +1,9 @@
-# Memory allocator, $alloc() allocates x "bytes" of memory and stores the pointer to the first "byte" in p, $free() does nothing
-mem=0
-sub(mem,1)
+# Memory allocator, $alloc(x,p) allocates x "bytes" of memory and stores the pointer to the first "byte" in p, $free() does nothing
+__mem=0
+sub(__mem,1)
 macro $alloc(x,p)
-sub(mem,x)
-p=mem
+sub(__mem,x)
+p=__mem
 endmacro
 macro $free(p)
 endmacro
