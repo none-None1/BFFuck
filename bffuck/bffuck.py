@@ -1,6 +1,9 @@
 import re, os
 from uuid import uuid4
 
+class CompilationError(Exception):
+    pass
+
 multipliers = ["[>++++++++++<-]>", "[<++++++++++>-]<"]
 expanders = {
     1: {">": ">", "<": "<", "+": "+", "-": "-", "[": "[", "]": "]"},
@@ -122,7 +125,7 @@ class BFFuck(object):
 
     def get_struct_members(self, struct_name):
         if struct_name not in self.struct_table:
-            raise Exception(f"Struct '{struct_name}' does not exist")
+            raise CompilationError(f"Struct '{struct_name}' does not exist")
         result = []
         for i, j in self.struct_table[struct_name]:
             if j:
@@ -138,10 +141,10 @@ class BFFuck(object):
         if "<-" in code:
             v = code.split("<-")
             if len(v) > 2:
-                raise Exception("BFFuck currently does not support multiple <-'s")
+                raise CompilationError("BFFuck currently does not support multiple <-'s")
             val, stmt = v[0], v[1]
             if val not in self.valdict or stmt not in self.valdict or val == stmt:
-                raise Exception(
+                raise CompilationError(
                     "Move instruction can only move between distinct variables"
                 )
             self.bf += (
@@ -157,10 +160,10 @@ class BFFuck(object):
         elif "->" in code:
             v = code.split("->")
             if len(v) > 2:
-                raise Exception("BFFuck currently does not support multiple ->'s")
+                raise CompilationError("BFFuck currently does not support multiple ->'s")
             val, stmt = v[1], v[0]
             if val not in self.valdict or stmt not in self.valdict or val == stmt:
-                raise Exception(
+                raise CompilationError(
                     "Move instruction can only move between distinct variables"
                 )
             self.bf += (
@@ -176,7 +179,7 @@ class BFFuck(object):
         elif "=" in code:
             v = code.split("=")
             if len(v) > 2:
-                raise Exception("BFFuck currently does not support multiple ='s")
+                raise CompilationError("BFFuck currently does not support multiple ='s")
             val, stmt = v[0], v[1]
             if val.startswith("__"):
                 val = self.decorate_var(val)
@@ -242,25 +245,25 @@ class BFFuck(object):
                         + "]"
                     )
                 else:
-                    raise Exception("Variable not found")
+                    raise CompilationError(f"Variable '{stmt}' not found")
         else:
             if code.startswith("moveto("):
                 if not (code.endswith(")")):
-                    raise Exception("Unmatched bracket")
+                    raise CompilationError("Unmatched bracket")
                 else:
                     vn = code[7:-1]
                     if vn not in self.valdict:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{vn}' not found")
                     else:
                         self.bf += self.movptr(self.valdict[vn])
             elif code.startswith("while("):
                 if not (code.endswith(")")):
-                    raise Exception("Unmatched bracket")
+                    raise CompilationError("Unmatched bracket")
                 else:
                     vn = code[6:-1]
                     if not vn.isdigit():
                         if vn not in self.valdict:
-                            raise Exception("Variable not found")
+                            raise CompilationError(f"Variable '{vn}' not found")
                         else:
                             self.bf += self.movptr(self.valdict[vn])
                             self.bf += "["
@@ -279,14 +282,14 @@ class BFFuck(object):
             ):  # https://esolangs.org/wiki/Brainfuck_algorithms#if_(x)_{_code_}
                 self.haveelse.append(False)
                 if not (code.endswith(")")):
-                    raise Exception("Unmatched bracket")
+                    raise CompilationError("Unmatched bracket")
                 else:
                     vn = code[3:-1]
                     x, y, z = self.mem, self.mem + 1, self.mem + 2
                     self.mem += 6
                     if not vn.isdigit():
                         if vn not in self.valdict:
-                            raise Exception("Variable not found")
+                            raise CompilationError(f"Variable '{vn}' not found")
                         else:
                             self.bf += (
                                 self.movptr(x)
@@ -327,7 +330,7 @@ class BFFuck(object):
                             self.ifstack.append(-2)  # Skip program
             elif code == "endif":
                 if not self.ifstack:
-                    raise Exception("End if without if")
+                    raise CompilationError("End if without if")
                 prev = self.ifstack.pop()
                 x = self.ifvarstack.pop()
                 if prev == -2:
@@ -342,7 +345,7 @@ class BFFuck(object):
                     self.haveelse.pop()
             elif code == "endwhile":
                 if not self.stack:
-                    raise Exception("End while without while")
+                    raise CompilationError("End while without while")
                 prev = self.stack.pop()
                 if prev == -1:
                     self.bf = self.temp
@@ -352,7 +355,7 @@ class BFFuck(object):
             elif code == "else":
                 self.haveelse[-1] = True
                 if not self.ifstack:
-                    raise Exception("Else without if")
+                    raise CompilationError("Else without if")
                 prev = self.ifstack.pop()
                 x = self.ifvarstack.pop()
                 y = x + 1
@@ -376,12 +379,12 @@ class BFFuck(object):
                     self.ifvarstack.append(x)
             elif code.startswith("outc("):
                 if not (code.endswith(")")):
-                    raise Exception("Unmatched bracket")
+                    raise CompilationError("Unmatched bracket")
                 else:
                     vn = code[5:-1]
                     if not vn.isdigit():
                         if vn not in self.valdict:
-                            raise Exception("Variable not found")
+                            raise CompilationError(f"Variable '{vn}' not found")
                         else:
                             self.bf += self.movptr(self.valdict[vn])
                             self.bf += "."
@@ -390,12 +393,12 @@ class BFFuck(object):
                         self.bf += self.movptr(0) + "[-]" + getstr(ivn) + ".[-]"
             elif code.startswith("out("):
                 if not (code.endswith(")")):
-                    raise Exception("Unmatched bracket")
+                    raise CompilationError("Unmatched bracket")
                 else:
                     vn = code[4:-1]
                     if not vn.isdigit():
                         if vn not in self.valdict:
-                            raise Exception("Variable not found")
+                            raise CompilationError(f"Variable '{vn}' not found")
                         else:
                             self.bf += self.movptr(self.valdict[vn])
                             self.bf += (
@@ -432,7 +435,7 @@ class BFFuck(object):
                 expr = code[4:-1]
                 w = expr.split(",")
                 if len(w) != 2:
-                    raise Exception("add() needs 2 arguments")
+                    raise CompilationError("add() needs 2 arguments")
                 else:
                     a, b = w[0], w[1]
                     if a in self.valdict:
@@ -474,14 +477,14 @@ class BFFuck(object):
                                     + "]"
                                 )  # https://esolangs.org/wiki/Brainfuck_algorithms#x%C2%B4_=_x_+_y
                             else:
-                                raise Exception("Variable not found")
+                                raise CompilationError(f"Variable '{b}' not found")
                     else:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{a}' not found")
             elif code.startswith("sub("):
                 expr = code[4:-1]
                 w = expr.split(",")
                 if len(w) != 2:
-                    raise Exception("sub() needs 2 arguments")
+                    raise CompilationError("sub() needs 2 arguments")
                 else:
                     a, b = w[0], w[1]
                     if a in self.valdict:
@@ -511,14 +514,14 @@ class BFFuck(object):
                                     + "]"
                                 )  # https://esolangs.org/wiki/Brainfuck_algorithms#x%C2%B4_=_x_-_y
                             else:
-                                raise Exception("Variable not found")
+                                raise CompilationError(f"Variable '{b}' not found")
                     else:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{a}' not found")
             elif code.startswith("mul("):
                 expr = code[4:-1]
                 w = expr.split(",")
                 if len(w) != 2:
-                    raise Exception("mul() needs 2 arguments")
+                    raise CompilationError("mul() needs 2 arguments")
                 else:
                     a, b = w[0], w[1]
                     tmppos = self.ptr
@@ -608,14 +611,14 @@ class BFFuck(object):
                                     + "]"
                                 )
                             else:
-                                raise Exception("Variable not found")
+                                raise CompilationError(f"Variable '{b}' not found")
                     else:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{a}' not found")
             elif code.startswith("lt("):
                 expr = code[3:-1]
                 w = expr.split(",")
                 if len(w) != 2:
-                    raise Exception("lt() needs 2 arguments")
+                    raise CompilationError("lt() needs 2 arguments")
                 else:
                     a, b = w[0], w[1]
                     tmppos = self.ptr
@@ -629,7 +632,7 @@ class BFFuck(object):
                             if b in self.valdict:
                                 b = self.valdict[b]
                             else:
-                                raise Exception("Variable not found")
+                                raise CompilationError(f"Variable '{b}' not found")
                         self.bf += (
                             self.movptr(2)
                             + "["
@@ -733,12 +736,12 @@ class BFFuck(object):
                         if post:
                             self.bf += self.movptr(b) + "[-]"
                     else:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{a}' not found")
             elif code.startswith("le("):
                 expr = code[3:-1]
                 w = expr.split(",")
                 if len(w) != 2:
-                    raise Exception("le() needs 2 arguments")
+                    raise CompilationError("le() needs 2 arguments")
                 else:
                     a, b = w[0], w[1]
                     tmppos = self.ptr
@@ -752,7 +755,7 @@ class BFFuck(object):
                             if b in self.valdict:
                                 b = self.valdict[b]
                             else:
-                                raise Exception("Variable not found")
+                                raise CompilationError(f"Variable '{b}' not found")
                         self.bf += (
                             self.movptr(2)
                             + "["
@@ -855,12 +858,12 @@ class BFFuck(object):
                         if post:
                             self.bf += self.movptr(b) + "[-]"
                     else:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{a}' not found")
             elif code.startswith("gt("):
                 expr = code[3:-1]
                 w = expr.split(",")
                 if len(w) != 2:
-                    raise Exception("gt() needs 2 arguments")
+                    raise CompilationError("gt() needs 2 arguments")
                 else:
                     a, b = w[0], w[1]
                     tmppos = self.ptr
@@ -886,7 +889,7 @@ class BFFuck(object):
                                 tb = self.valdict[b]
                                 b = self.playfield - 1
                             else:
-                                raise Exception("Variable not found")
+                                raise CompilationError(f"Variable '{b}' not found")
                         self.bf += (
                             self.movptr(2)
                             + "["
@@ -1007,12 +1010,12 @@ class BFFuck(object):
                                 + "-]"
                             )
                     else:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{a}' not found")
             elif code.startswith("ge("):
                 expr = code[3:-1]
                 w = expr.split(",")
                 if len(w) != 2:
-                    raise Exception("gt() needs 2 arguments")
+                    raise CompilationError("gt() needs 2 arguments")
                 else:
                     a, b = w[0], w[1]
                     tmppos = self.ptr
@@ -1038,7 +1041,7 @@ class BFFuck(object):
                                 tb = self.valdict[b]
                                 b = self.playfield - 1
                             else:
-                                raise Exception("Variable not found")
+                                raise CompilationError(f"Variable '{b}' not found")
                         self.bf += (
                             self.movptr(2)
                             + "["
@@ -1158,12 +1161,12 @@ class BFFuck(object):
                                 + "-]"
                             )
                     else:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{a}' not found")
             elif code.startswith("eq("):
                 expr = code[3:-1]
                 w = expr.split(",")
                 if len(w) != 2:
-                    raise Exception("eq() needs 2 arguments")
+                    raise CompilationError("eq() needs 2 arguments")
                 else:
                     a, b = w[0], w[1]
                     tmppos = self.ptr
@@ -1177,7 +1180,7 @@ class BFFuck(object):
                             if b in self.valdict:
                                 b = self.valdict[b]
                             else:
-                                raise Exception("Variable not found")
+                                raise CompilationError(f"Variable '{b}' not found")
                         self.bf += (
                             self.movptr(self.playfield - 1)
                             + "["
@@ -1224,12 +1227,12 @@ class BFFuck(object):
                         if post:
                             self.bf += self.movptr(b) + "[-]"
                     else:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{a}' not found")
             elif code.startswith("ne("):
                 expr = code[3:-1]
                 w = expr.split(",")
                 if len(w) != 2:
-                    raise Exception("ne() needs 2 arguments")
+                    raise CompilationError("ne() needs 2 arguments")
                 else:
                     a, b = w[0], w[1]
                     tmppos = self.ptr
@@ -1243,7 +1246,7 @@ class BFFuck(object):
                             if b in self.valdict:
                                 b = self.valdict[b]
                             else:
-                                raise Exception("Variable not found")
+                                raise CompilationError(f"Variable '{b}' not found")
                         self.bf += (
                             self.movptr(self.playfield - 1)
                             + "["
@@ -1289,12 +1292,12 @@ class BFFuck(object):
                         if post:
                             self.bf += self.movptr(b) + "[-]"
                     else:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{a}' not found")
             elif code.startswith("div("):
                 expr = code[4:-1]
                 w = expr.split(",")
                 if len(w) != 2:
-                    raise Exception("div() needs 2 arguments")
+                    raise CompilationError("div() needs 2 arguments")
                 else:
                     a, b = w[0], w[1]
                     if a in self.valdict:
@@ -1325,7 +1328,7 @@ class BFFuck(object):
                                 )
                                 post = True
                             else:
-                                raise Exception("Variable not found")
+                                raise CompilationError(f"Variable '{b}' not found")
                         self.bf += (
                             self.movptr(3)
                             + "[-]+"
@@ -1358,12 +1361,12 @@ class BFFuck(object):
                                 + "-]"
                             )
                     else:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{a}' not found")
             elif code.startswith("mod("):
                 expr = code[4:-1]
                 w = expr.split(",")
                 if len(w) != 2:
-                    raise Exception("mod() needs 2 arguments")
+                    raise CompilationError("mod() needs 2 arguments")
                 else:
                     a, b = w[0], w[1]
                     if a in self.valdict:
@@ -1376,12 +1379,12 @@ class BFFuck(object):
                             + "-]"
                         )
                         if b.isdigit():
-                            self.bf += self.movptr(3) + "[-]+" * int(b)
+                            self.bf += self.movptr(3) + "[-]" + "+" * int(b)
                             post = False
                         else:
                             if b in self.valdict:
                                 self.bf += (
-                                    +self.movptr(3)
+                                    self.movptr(3)
                                     + "[-]"
                                     + self.movptr(self.valdict[b])
                                     + "["
@@ -1394,10 +1397,10 @@ class BFFuck(object):
                                 )
                                 post = True
                             else:
-                                raise Exception("Variable not found")
+                                raise CompilationError(f"Variable '{b}' not found")
                         self.bf += (
                             self.movptr(1)
-                            + "[>+>->+<[>]>[<+>-]<<[<]>-]"
+                            + "#[>+>->+<[>]>[<+>-]<<[<]>-]"
                             + self.movptr(2)
                             + "[-]"
                             + self.movptr(3)
@@ -1419,16 +1422,16 @@ class BFFuck(object):
                                 + "-]"
                             )
                     else:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{a}' not found")
             elif code.startswith("print("):
                 if not (code.endswith(")")):
-                    raise Exception("Unmatched bracket")
+                    raise CompilationError("Unmatched bracket")
                 s = code[6:-1]
                 tmppos = self.ptr
                 self.bf += self.movptr(self.playfield - 2)
                 for i in s:
                     if ord(i) > 255:
-                        raise Exception("print() only supports ASCII")
+                        raise CompilationError("print() only supports ASCII")
                     else:
                         if not self.force_trivial_literals:
                             self.bf += getstr(ord(i)) + "." + "[-]"
@@ -1437,19 +1440,21 @@ class BFFuck(object):
                 self.bf += self.movptr(tmppos)
             elif code.startswith("ptr("):
                 if not (code.endswith(")")):
-                    raise Exception("Unmatched bracket")
+                    raise CompilationError("Unmatched bracket")
                 a, b = code[4:-1].split(",")
-                if a not in self.valdict or b not in self.valdict:
-                    raise Exception("Variable not found")
+                if a not in self.valdict:
+                    raise CompilationError(f"Variable '{a}' not found")
+                if b not in self.valdict:
+                    raise CompilationError(f"Variable '{b}' not found")
                 self.bf += self.movptr(self.valdict[b]) + getstr(self.valdict[a])
             elif code.startswith("bf "):
                 self.bf += code[4:-1]
             elif code.startswith("ref("):
                 if not (code.endswith(")")):
-                    raise Exception("Unmatched bracket")
+                    raise CompilationError("Unmatched bracket")
                 a, b = code[4:-1].split(",")
                 if a not in self.valdict:
-                    raise Exception("Variable not found")
+                    raise CompilationError(f"Variable '{a}' not found")
                 if b.isdigit():
                     b = int(b) * 2 + self.playfield
                     self.bf += (
@@ -1481,7 +1486,7 @@ class BFFuck(object):
                     )
                 else:
                     if b not in self.valdict:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{b}' not found")
                     else:
                         self.bf += (
                             self.movptr(self.valdict[a])
@@ -1526,11 +1531,11 @@ class BFFuck(object):
                         )
             elif code.startswith("set("):
                 if not (code.endswith(")")):
-                    raise Exception("Unmatched bracket")
+                    raise CompilationError("Unmatched bracket")
                 a, b = code[4:-1].split(",")
                 if not a.isdigit():
                     if a not in self.valdict:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{a}' not found")
                     else:
                         self.bf += (
                             self.movptr(self.playfield - 11)
@@ -1568,7 +1573,7 @@ class BFFuck(object):
                     )
                 else:
                     if b not in self.valdict:
-                        raise Exception("Variable not found")
+                        raise CompilationError(f"Variable '{b}' not found")
                     else:
                         self.bf += (
                             self.movptr(self.playfield - 4)
@@ -1603,18 +1608,18 @@ class BFFuck(object):
                         )
             elif code.startswith("struct "):
                 if len(code[7:].split("(")) != 2:
-                    raise Exception("Incorrect syntax for struct definition")
+                    raise CompilationError("Incorrect syntax for struct definition")
                 struct_name = code[7:].split("(")[0]
                 if not (code.endswith(")")):
-                    raise Exception("Unmatched bracket")
+                    raise CompilationError("Unmatched bracket")
                 struct_attr = code[7:].split("(")[-1][:-1].split(",")
                 if struct_name in self.struct_table:
-                    raise Exception(f"Struct '{struct_name}' has been defined before")
+                    raise CompilationError(f"Struct '{struct_name}' has been defined before")
                 struct_attrs = []
                 for i in struct_attr:
                     if ":" in i:
                         if i.count(":") != 1:
-                            raise Exception(
+                            raise CompilationError(
                                 f"Struct members must have at most one type"
                             )
                         struct_attrs.append(tuple(i.split(":")))
@@ -1623,14 +1628,14 @@ class BFFuck(object):
                 self.struct_table[struct_name] = struct_attrs
             elif code.startswith("declare "):
                 if len(code.split()) != 3:
-                    raise Exception("Incorrect syntax for struct variable definition")
+                    raise CompilationError("Incorrect syntax for struct variable definition")
                 _, struct_type, struct_name = code.split()
                 if struct_name.startswith("__"):
                     struct_name = self.decorate_var(struct_name)
                 struct_attrs = self.get_struct_members(struct_type)
                 for i in struct_attrs:
                     if struct_name + i in self.valdict:
-                        raise Exception(
+                        raise CompilationError(
                             f"Struct variable '{struct_name}' has been defined before"
                         )
                     self.bf += self.movptr(self.mem)
@@ -1638,8 +1643,7 @@ class BFFuck(object):
                     self.mem += 2
             else:
                 if code:
-                    print(code)
-                    raise Exception("Unrecognized syntax")
+                    raise CompilationError("Unrecognized syntax")
 
     def join_semantically(self, strings):
         res = strings[0]
